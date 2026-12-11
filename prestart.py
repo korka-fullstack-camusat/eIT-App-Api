@@ -116,6 +116,16 @@ with engine.connect() as conn:
         "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS commentaire TEXT",
         "ALTER TABLE attributions ADD COLUMN IF NOT EXISTS employee_business_line VARCHAR(100)",
         "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS business_line VARCHAR(100)",
+        # Édition des licences : la modification d'un code d'activation / compte
+        # organisateur est reportée sur les machines / membres (ON UPDATE CASCADE)
+        """ALTER TABLE kaspersky_machines
+            DROP CONSTRAINT IF EXISTS kaspersky_machines_code_activation_fkey,
+            ADD CONSTRAINT kaspersky_machines_code_activation_fkey FOREIGN KEY (code_activation)
+            REFERENCES licences_kaspersky(code_activation) ON DELETE CASCADE ON UPDATE CASCADE""",
+        """ALTER TABLE licences_m365_membres
+            DROP CONSTRAINT IF EXISTS licences_m365_membres_compte_organisateur_fkey,
+            ADD CONSTRAINT licences_m365_membres_compte_organisateur_fkey FOREIGN KEY (compte_organisateur)
+            REFERENCES licences_m365_comptes(compte_organisateur) ON DELETE CASCADE ON UPDATE CASCADE""",
         # Planning journalier
         """CREATE TABLE IF NOT EXISTS taches (
             id SERIAL PRIMARY KEY,

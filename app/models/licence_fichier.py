@@ -32,7 +32,7 @@ class KasperskyMachine(Base):
     machine         = Column(String(250),  nullable=False)
     code_activation = Column(
         String(100),
-        ForeignKey("licences_kaspersky.code_activation", ondelete="CASCADE"),
+        ForeignKey("licences_kaspersky.code_activation", ondelete="CASCADE", onupdate="CASCADE"),
         nullable=False,
     )
     date_expiration = Column(Date,        nullable=True)
@@ -79,7 +79,7 @@ class LicenceM365Membre(Base):
     role                = Column(String(50),  nullable=True)
     compte_organisateur = Column(
         String(100),
-        ForeignKey("licences_m365_comptes.compte_organisateur", ondelete="CASCADE"),
+        ForeignKey("licences_m365_comptes.compte_organisateur", ondelete="CASCADE", onupdate="CASCADE"),
         nullable=False,
     )
     created_at = Column(DateTime(timezone=True), server_default=func.now())
