@@ -362,6 +362,33 @@ def bulk_recuperation(
     )
 
 
+class DechargePayload(BaseModel):
+    attribution_ids: list[int]
+
+
+@router.post("/decharge")
+def generer_decharge(data: DechargePayload, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    """
+    Fiche de décharge (PDF) à signer lors de la remise : une ou plusieurs
+    attributions d'un même employé, un seul document listant tous les matériels.
+    """
+    import io
+    attrs = (
+        db.query(Attribution).options(joinedload(Attribution.materiel))
+        .filter(Attribution.id.in_(data.attribution_ids))
+        .order_by(Attribution.id).all()
+    )
+    if not attrs:
+        raise HTTPException(404, "Aucune attribution trouvée")
+    if len({a.employee_id for a in attrs}) > 1:
+        raise HTTPException(400, "Les attributions doivent concerner le même employé")
+    nom = f"{attrs[0].employee_prenom or ''} {attrs[0].employee_nom}".strip().replace(" ", "_")
+    return StreamingResponse(
+        io.BytesIO(generate_decharge_pdf(attrs)), media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename=decharge_{nom}.pdf"},
+    )
+
+
 @router.get("/export-excel")
 def export_attributions_excel_proxy(
     date_debut: Optional[date]              = Query(None),
@@ -589,9 +616,12 @@ def upload_fichier_decharge(
 
 
 @router.get("/{attribution_id}/fichier-decharge")
-def download_fichier_decharge(attribution_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def download_fichier_decharge(
+    attribution_id: int, inline: bool = Query(False),
+    db: Session = Depends(get_db), _: User = Depends(get_current_user),
+):
     obj = _get_or_404(db, attribution_id)
-    return file_response(obj.fichier_decharge, obj.fichier_decharge_nom, "decharges")
+    return file_response(obj.fichier_decharge, obj.fichier_decharge_nom, "decharges", inline=inline)
 
 
 @router.delete("/{attribution_id}/fichier-decharge", response_model=AttributionOut)

@@ -44,11 +44,14 @@ def delete_upload(stored: str | None, categorie: str) -> None:
         path.unlink()
 
 
-def file_response(stored: str | None, original: str | None, categorie: str) -> FileResponse:
+def file_response(stored: str | None, original: str | None, categorie: str, inline: bool = False) -> FileResponse:
     if not stored:
         raise HTTPException(404, "Aucun fichier joint")
     path = UPLOAD_DIR / categorie / Path(stored).name
     if not path.exists():
         raise HTTPException(404, "Fichier introuvable sur le serveur")
     media_type = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
-    return FileResponse(path, media_type=media_type, filename=original or path.name)
+    return FileResponse(
+        path, media_type=media_type, filename=original or path.name,
+        content_disposition_type="inline" if inline else "attachment",
+    )

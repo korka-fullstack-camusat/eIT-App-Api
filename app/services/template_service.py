@@ -371,11 +371,14 @@ def generate_attestation_from_template(attributions: list) -> bytes:
     return buf.getvalue()
 
 
-def generate_decharge_from_template(attribution) -> bytes:
+def generate_decharge_from_template(attributions) -> bytes:
     """
     Génère la décharge en remplissant le template uploadé.
-    `attribution` : une attribution (active ou clôturée).
+    `attributions` : une attribution ou une liste d'attributions d'un même employé
+    (slots {{MATERIEL_1}} … {{MATERIEL_10}}, {{NB_MATERIELS}}, {{MATERIELS_LISTE}}).
     """
+    liste = attributions if isinstance(attributions, (list, tuple)) else [attributions]
+    attribution = liste[0]
     from docx import Document
     template_path = TEMPLATE_PATHS["decharge"]
     if not template_path.exists():
@@ -412,7 +415,19 @@ def generate_decharge_from_template(attribution) -> bytes:
         "TYPE_1":     TYPE_LABELS.get(m.type_materiel, m.type_materiel or "") if m else "",
         "SERIE_1":    m.numero_serie or "" if m else "",
         "MAC_1":      m.adresse_mac or "" if m else "",
+        "NB_MATERIELS":    str(len(liste)),
+        "MATERIELS_LISTE": "\n".join(f"• {_mat_label(x.materiel)}" for x in liste if x.materiel),
     }
+    # Slots matériels 2..10 (le slot 1 est rempli ci-dessus) — vides → supprimés
+    for i in range(2, 11):
+        mi = liste[i - 1].materiel if i <= len(liste) else None
+        fields[f"MATERIEL_{i}"] = _mat_label(mi) if mi else ""
+        if mi:
+            fields[f"MARQUE_{i}"] = mi.marque or ""
+            fields[f"MODELE_{i}"] = mi.modele or ""
+            fields[f"TYPE_{i}"]   = TYPE_LABELS.get(mi.type_materiel, mi.type_materiel or "")
+            fields[f"SERIE_{i}"]  = mi.numero_serie or ""
+            fields[f"MAC_{i}"]    = mi.adresse_mac or ""
 
     _replace_in_doc(doc, fields)
 

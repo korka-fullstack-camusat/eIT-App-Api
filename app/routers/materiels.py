@@ -207,8 +207,8 @@ def delete_materiel(materiel_id: int, db: Session = Depends(get_db), _: User = D
 # perte : certificat de perte / déclaration de vol (statut Volé)
 
 PIECES_JOINTES = {
-    "rebut": (StatutMateriel.HORS_SERVICE, "fichier_rebut", "Le fichier de mise au rebut n'est rattachable qu'à un matériel Hors service"),
-    "perte": (StatutMateriel.VOLE,         "fichier_perte", "Le certificat de perte n'est rattachable qu'à un matériel Volé"),
+    "rebut": ((StatutMateriel.HORS_SERVICE, StatutMateriel.REFORME), "fichier_rebut", "Le fichier de mise au rebut n'est rattachable qu'à un matériel Hors service ou Réformé"),
+    "perte": ((StatutMateriel.VOLE,),                               "fichier_perte", "Le certificat de perte n'est rattachable qu'à un matériel Volé"),
 }
 
 
@@ -235,7 +235,7 @@ def upload_piece_jointe(
 ):
     statut_requis, champ, message = _piece(kind)
     obj = _materiel_or_404(db, materiel_id)
-    if obj.statut != statut_requis:
+    if obj.statut not in statut_requis:
         raise HTTPException(400, message)
     stored, original = save_upload(file, kind)
     ancien = getattr(obj, champ)
@@ -248,10 +248,13 @@ def upload_piece_jointe(
 
 
 @router.get("/{materiel_id}/fichier-{kind}")
-def download_piece_jointe(materiel_id: int, kind: str, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def download_piece_jointe(
+    materiel_id: int, kind: str, inline: bool = Query(False),
+    db: Session = Depends(get_db), _: User = Depends(get_current_user),
+):
     _, champ, _msg = _piece(kind)
     obj = _materiel_or_404(db, materiel_id)
-    return file_response(getattr(obj, champ), getattr(obj, f"{champ}_nom"), kind)
+    return file_response(getattr(obj, champ), getattr(obj, f"{champ}_nom"), kind, inline=inline)
 
 
 @router.delete("/{materiel_id}/fichier-{kind}", response_model=MaterielOut)
@@ -267,21 +270,26 @@ def delete_piece_jointe(materiel_id: int, kind: str, db: Session = Depends(get_d
     return obj
 
 
-@router.get("/{materiel_id}/fichier-rebut")
-def download_fichier_rebut(materiel_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+@router.get("/{materiel_id}/fiche-rebut")
+def fiche_mise_au_rebut(materiel_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    """Génère la fiche de mise au rebut (PDF) d'un matériel réformé / hors service."""
+    import io
+    from ..services.pdf_service import generate_rebut_pdf
     obj = _materiel_or_404(db, materiel_id)
-    return file_response(obj.fichier_rebut, obj.fichier_rebut_nom, "rebut")
-
-
-@router.delete("/{materiel_id}/fichier-rebut", response_model=MaterielOut)
-def delete_fichier_rebut(materiel_id: int, db: Session = Depends(get_db), _: User = Depends(require_editor)):
-    obj = _materiel_or_404(db, materiel_id)
-    ancien = obj.fichier_rebut
-    obj.fichier_rebut, obj.fichier_rebut_nom = None, None
-    db.commit()
-    db.refresh(obj)
-    delete_upload(ancien, "rebut")
-    return obj
+    dernier = (
+        db.query(Attribution).filter(Attribution.materiel_id == obj.id)
+        .order_by(Attribution.date_attribution.desc(), Attribution.id.desc()).first()
+    )
+    if dernier:
+        utilisateur = f"{dernier.employee_prenom or ''} {dernier.employee_nom}".strip()
+    else:
+        utilisateur = f"{obj.beneficiaire_prenom or ''} {obj.beneficiaire_nom or ''}".strip() or None
+    pdf = generate_rebut_pdf(obj, utilisateur)
+    nom = (obj.reference or f"materiel_{obj.id}").replace(" ", "_")
+    return StreamingResponse(
+        io.BytesIO(pdf), media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename=fiche_rebut_{nom}.pdf"},
+    )
 
 
 def _import_update_xlsx(content: bytes, db: Session):
