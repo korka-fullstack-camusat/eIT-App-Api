@@ -9,7 +9,8 @@ from ..models.materiel import Materiel, StatutMateriel, TypeMateriel, EtatMateri
 from ..models.attribution import Attribution, StatutAttribution
 from ..schemas.materiel import MaterielCreate, MaterielUpdate, MaterielOut, AttributionActiveInfo
 from ..models.user import User
-from ..services.auth_service import require_editor
+from ..services.auth_service import require_editor, get_current_user
+from ..services.file_storage import save_upload, delete_upload, file_response
 
 router = APIRouter(prefix="/api/materiels", tags=["Matériels"])
 
@@ -28,7 +29,8 @@ REF_PREFIXES: dict[str, str] = {
     "AP":                  "AP",
     "SERVEUR":             "SRV",
     "PARE_FEU":            "PF",
-    "AUTRE":               "AUT",   # Casque, Pointeuse, Badgeuse…
+    "CASQUE":              "CAS",
+    "AUTRE":               "AUT",   # Pointeuse, Badgeuse…
 }
 
 
@@ -173,8 +175,55 @@ def delete_materiel(materiel_id: int, db: Session = Depends(get_db), _: User = D
         raise HTTPException(404, "Matériel introuvable")
     if obj.statut == StatutMateriel.ATTRIBUE:
         raise HTTPException(400, "Impossible de supprimer un matériel attribué")
+    fichier = obj.fichier_rebut
     db.delete(obj)
     db.commit()
+    delete_upload(fichier, "rebut")
+
+
+# ── Fichier de mise au rebut (matériel Hors Service) ─────────────────────────
+
+def _materiel_or_404(db: Session, materiel_id: int) -> Materiel:
+    obj = db.query(Materiel).filter(Materiel.id == materiel_id).first()
+    if not obj:
+        raise HTTPException(404, "Matériel introuvable")
+    return obj
+
+
+@router.post("/{materiel_id}/fichier-rebut", response_model=MaterielOut)
+def upload_fichier_rebut(
+    materiel_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_editor),
+):
+    obj = _materiel_or_404(db, materiel_id)
+    if obj.statut != StatutMateriel.HORS_SERVICE:
+        raise HTTPException(400, "Le fichier de mise au rebut n'est rattachable qu'à un matériel Hors Service")
+    stored, original = save_upload(file, "rebut")
+    ancien = obj.fichier_rebut
+    obj.fichier_rebut, obj.fichier_rebut_nom = stored, original
+    db.commit()
+    db.refresh(obj)
+    delete_upload(ancien, "rebut")
+    return obj
+
+
+@router.get("/{materiel_id}/fichier-rebut")
+def download_fichier_rebut(materiel_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    obj = _materiel_or_404(db, materiel_id)
+    return file_response(obj.fichier_rebut, obj.fichier_rebut_nom, "rebut")
+
+
+@router.delete("/{materiel_id}/fichier-rebut", response_model=MaterielOut)
+def delete_fichier_rebut(materiel_id: int, db: Session = Depends(get_db), _: User = Depends(require_editor)):
+    obj = _materiel_or_404(db, materiel_id)
+    ancien = obj.fichier_rebut
+    obj.fichier_rebut, obj.fichier_rebut_nom = None, None
+    db.commit()
+    db.refresh(obj)
+    delete_upload(ancien, "rebut")
+    return obj
 
 
 def _import_update_xlsx(content: bytes, db: Session):
@@ -188,11 +237,13 @@ def _import_update_xlsx(content: bytes, db: Session):
         "Téléphone": "TELEPHONE", "Imprimante": "IMPRIMANTE",
         "Switch": "SWITCH", "Routeur": "ROUTEUR", "Onduleur": "ONDULEUR", "Autre": "AUTRE",
         "Tablette": "TABLETTE", "AP": "AP", "Serveur": "SERVEUR", "Pare-feu": "PARE_FEU",
+        "Casque": "CASQUE",
     }
     ETAT_REVERSE = {"NEUF": "NEUF", "BON": "BON", "USAGE": "USAGE", "DEFECTUEUX": "DEFECTUEUX"}
     STATUT_REVERSE = {
         "Disponible": "DISPONIBLE", "Attribué": "ATTRIBUE",
         "Maintenance": "MAINTENANCE", "En panne": "EN_PANNE", "Réformé": "REFORME",
+        "Hors service": "HORS_SERVICE",
     }
 
     def norm(s) -> str:
@@ -348,6 +399,7 @@ def _import_materiels_csv(content: bytes, db: Session):
         "ECRAN": "ECRAN", "ÉCRAN": "ECRAN", "SOURIS": "SOURIS", "CLAVIER": "CLAVIER",
         "TELEPHONE": "TELEPHONE", "TÉLÉPHONE": "TELEPHONE", "IMPRIMANTE": "IMPRIMANTE",
         "SWITCH": "SWITCH", "ROUTEUR": "ROUTEUR", "ONDULEUR": "ONDULEUR", "AUTRE": "AUTRE",
+        "CASQUE": "CASQUE", "TABLETTE": "TABLETTE",
     }
     ETAT_MAP = {
         "NEUF": "NEUF", "BON": "BON", "USAGE": "USAGE", "USAGÉ": "USAGE",
@@ -435,7 +487,7 @@ def _import_materiels_xlsx(content: bytes, db: Session):
         "MONITOR": "ECRAN",
         "SOURIS": "SOURIS",
         "CLAVIER": "CLAVIER",
-        "CASQUE": "AUTRE",
+        "CASQUE": "CASQUE",
         "IMPRIMANTE": "IMPRIMANTE",
         "PRINTER": "IMPRIMANTE",
         "SWITCH": "SWITCH",
@@ -470,6 +522,8 @@ def _import_materiels_xlsx(content: bytes, db: Session):
         "MAINTENANCE": "MAINTENANCE",
         "ENMAINTENANCE": "MAINTENANCE",
         "RESTITUE": "DISPONIBLE",
+        "HORSSERVICE": "HORS_SERVICE",
+        "HS": "HORS_SERVICE",
     }
 
     def norm(s) -> str:
@@ -629,7 +683,7 @@ TYPE_LABELS_FALLBACK = {
     "ORDINATEUR_PORTABLE": "PC", "ORDINATEUR_FIXE": "PC", "ECRAN": "Écran",
     "SOURIS": "Souris", "CLAVIER": "Clavier", "TELEPHONE": "Téléphone",
     "TABLETTE": "Tablette", "IMPRIMANTE": "Imprimante", "SWITCH": "Switch",
-    "ROUTEUR": "Routeur", "ONDULEUR": "Onduleur", "AUTRE": "Matériel",
+    "ROUTEUR": "Routeur", "ONDULEUR": "Onduleur", "CASQUE": "Casque", "AUTRE": "Matériel",
 }
 
 
@@ -696,10 +750,12 @@ def export_materiels_excel(
         "TELEPHONE": "Téléphone", "IMPRIMANTE": "Imprimante",
         "SWITCH": "Switch", "ROUTEUR": "Routeur", "ONDULEUR": "Onduleur", "AUTRE": "Autre",
         "TABLETTE": "Tablette", "AP": "AP", "SERVEUR": "Serveur", "PARE_FEU": "Pare-feu",
+        "CASQUE": "Casque",
     }
     STATUT_LABELS = {
         "DISPONIBLE": "Disponible", "ATTRIBUE": "Attribué",
         "MAINTENANCE": "Maintenance", "EN_PANNE": "En panne", "REFORME": "Réformé",
+        "HORS_SERVICE": "Hors service",
     }
 
     # ── Définition des colonnes ───────────────────────────────────────────────
@@ -837,9 +893,11 @@ def stats_summary(db: Session = Depends(get_db)):
     maintenance = db.query(Materiel).filter(Materiel.statut == StatutMateriel.MAINTENANCE).count()
     en_panne    = db.query(Materiel).filter(Materiel.statut == StatutMateriel.EN_PANNE).count()
     reforme     = db.query(Materiel).filter(Materiel.statut == StatutMateriel.REFORME).count()
+    hors_service = db.query(Materiel).filter(Materiel.statut == StatutMateriel.HORS_SERVICE).count()
     return {
         "total": total, "disponible": disponible, "attribue": attribue,
         "maintenance": maintenance, "en_panne": en_panne, "reforme": reforme,
+        "hors_service": hors_service,
     }
 
 

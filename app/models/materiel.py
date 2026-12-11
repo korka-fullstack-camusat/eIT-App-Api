@@ -20,6 +20,7 @@ class TypeMateriel(str, enum.Enum):
     AP                  = "AP"
     SERVEUR             = "SERVEUR"
     PARE_FEU            = "PARE_FEU"
+    CASQUE              = "CASQUE"
     AUTRE               = "AUTRE"
 
 
@@ -36,6 +37,7 @@ class StatutMateriel(str, enum.Enum):
     MAINTENANCE  = "MAINTENANCE"
     EN_PANNE     = "EN_PANNE"
     REFORME      = "REFORME"
+    HORS_SERVICE = "HORS_SERVICE"
 
 
 class Materiel(Base):
@@ -57,6 +59,9 @@ class Materiel(Base):
     statut          = Column(Enum(StatutMateriel), default=StatutMateriel.DISPONIBLE, index=True)
     date_acquisition = Column(Date, nullable=True)
     description     = Column(Text, nullable=True)
+    # Fichier de mise au rebut (matériel Hors Service) : nom stocké + nom d'origine
+    fichier_rebut      = Column(String(255), nullable=True)
+    fichier_rebut_nom  = Column(String(255), nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
     updated_at      = Column(DateTime(timezone=True), onupdate=func.now())
 

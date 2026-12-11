@@ -60,6 +60,7 @@ class MaterielOut(MaterielBase):
     created_at:         datetime
     adresse_mac:        Optional[str] = None
     attribution_active: Optional[AttributionActiveInfo] = None
+    fichier_rebut_nom:  Optional[str] = None
 
     class Config:
         from_attributes = True

@@ -11,7 +11,8 @@ from ..models.materiel import Materiel, StatutMateriel
 from ..schemas.attribution import AttributionCreate, AttributionOut, RestitutionCreate
 from ..services.pdf_service import generate_decharge_pdf, generate_attestation_pdf, generate_recuperation_pdf
 from ..models.user import User
-from ..services.auth_service import require_editor
+from ..services.auth_service import require_editor, get_current_user
+from ..services.file_storage import save_upload, delete_upload, file_response
 
 
 class AttributionUpdate(BaseModel):
@@ -203,6 +204,7 @@ def create_attribution(data: AttributionCreate, db: Session = Depends(get_db), _
             StatutMateriel.EN_PANNE:    "Ce matériel est en panne et ne peut pas être attribué",
             StatutMateriel.MAINTENANCE: "Ce matériel est en maintenance",
             StatutMateriel.REFORME:     "Ce matériel est réformé",
+            StatutMateriel.HORS_SERVICE: "Ce matériel est hors service",
         }
         raise HTTPException(400, msgs.get(materiel.statut, "Ce matériel n'est pas disponible"))
 
@@ -293,6 +295,8 @@ def create_bulk_attribution(
             "Content-Disposition": f"attachment; filename={filename}",
             "X-Created": str(len(created)),
             "X-Errors":  str(len(errors)),
+            "X-Attribution-Ids": ",".join(str(o.id) for o in created),
+            "Access-Control-Expose-Headers": "X-Created, X-Errors, X-Attribution-Ids",
         },
     )
 
@@ -404,6 +408,7 @@ def _generate_attributions_excel(
         "TELEPHONE": "Téléphone", "IMPRIMANTE": "Imprimante",
         "SWITCH": "Switch", "ROUTEUR": "Routeur", "ONDULEUR": "Onduleur", "AUTRE": "Autre",
         "TABLETTE": "Tablette", "AP": "AP", "SERVEUR": "Serveur", "PARE_FEU": "Pare-feu",
+        "CASQUE": "Casque",
     }
     STATUT_LABELS = {"ACTIVE": "Active", "CLOTUREE": "Clôturée"}
     MOTIF_LABELS  = {
@@ -560,6 +565,40 @@ def download_decharge(attribution_id: int, db: Session = Depends(get_db)):
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=decharge_{attribution_id}.pdf"},
     )
+
+
+# ── Fiche de décharge signée (pièce jointe de l'attribution) ─────────────────
+
+@router.post("/{attribution_id}/fichier-decharge", response_model=AttributionOut)
+def upload_fichier_decharge(
+    attribution_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_editor),
+):
+    obj = _get_or_404(db, attribution_id)
+    stored, original = save_upload(file, "decharges")
+    ancien = obj.fichier_decharge
+    obj.fichier_decharge, obj.fichier_decharge_nom = stored, original
+    db.commit()
+    delete_upload(ancien, "decharges")
+    return _get_or_404(db, attribution_id)
+
+
+@router.get("/{attribution_id}/fichier-decharge")
+def download_fichier_decharge(attribution_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    obj = _get_or_404(db, attribution_id)
+    return file_response(obj.fichier_decharge, obj.fichier_decharge_nom, "decharges")
+
+
+@router.delete("/{attribution_id}/fichier-decharge", response_model=AttributionOut)
+def delete_fichier_decharge(attribution_id: int, db: Session = Depends(get_db), _: User = Depends(require_editor)):
+    obj = _get_or_404(db, attribution_id)
+    ancien = obj.fichier_decharge
+    obj.fichier_decharge, obj.fichier_decharge_nom = None, None
+    db.commit()
+    delete_upload(ancien, "decharges")
+    return _get_or_404(db, attribution_id)
 
 
 @router.get("/attestation/employee/{employee_id}")

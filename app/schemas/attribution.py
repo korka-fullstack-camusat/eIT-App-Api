@@ -41,6 +41,7 @@ class AttributionOut(BaseModel):
     date_restitution:   Optional[date]
     motif_restitution:  Optional[MotifRestitution]
     notes_restitution:  Optional[str]
+    fichier_decharge_nom: Optional[str] = None
     created_at:         datetime
 
     class Config:

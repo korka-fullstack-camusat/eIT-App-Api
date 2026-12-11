@@ -35,6 +35,9 @@ class Attribution(Base):
     etat_remise       = Column(String(50), nullable=True)
     statut            = Column(Enum(StatutAttribution), default=StatutAttribution.ACTIVE, index=True)
     notes             = Column(Text, nullable=True)
+    # Fiche de décharge signée, jointe lors de l'assignation
+    fichier_decharge     = Column(String(255), nullable=True)
+    fichier_decharge_nom = Column(String(255), nullable=True)
 
     # Restitution
     date_restitution  = Column(Date, nullable=True)

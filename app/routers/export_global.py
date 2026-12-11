@@ -120,10 +120,12 @@ def export_global(
         "TELEPHONE": "Téléphone", "IMPRIMANTE": "Imprimante",
         "SWITCH": "Switch", "ROUTEUR": "Routeur", "ONDULEUR": "Onduleur", "AUTRE": "Autre",
         "TABLETTE": "Tablette", "SERVEUR": "Serveur", "AP": "AP", "PARE_FEU": "Pare-feu",
+        "CASQUE": "Casque",
     }
     STATUT_MAT = {
         "DISPONIBLE": "Disponible", "ATTRIBUE": "Attribué",
         "MAINTENANCE": "Maintenance", "EN_PANNE": "En panne", "REFORME": "Réformé",
+        "HORS_SERVICE": "Hors service",
     }
     ws_mat = wb.create_sheet("Matériels")
     mat_cols = ["ID", "Type", "Marque", "Modèle", "N° Série", "Adresse MAC",

@@ -185,6 +185,7 @@ TYPE_LABELS = {
     "AP":                  "Point d'accès",
     "SERVEUR":             "Serveur",
     "PARE_FEU":            "Pare-feu",
+    "CASQUE":              "Casque",
     "AUTRE":               "Matériel informatique",
 }
 

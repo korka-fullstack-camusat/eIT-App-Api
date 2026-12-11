@@ -33,6 +33,7 @@ TYPE_LABELS = {
     "AP":                  ("Un point d'accès",         "m"),
     "SERVEUR":             ("Un serveur",               "m"),
     "PARE_FEU":            ("Un pare-feu",              "m"),
+    "CASQUE":              ("Un casque",                "m"),
     "AUTRE":               ("Un matériel informatique", "m"),
 }
 

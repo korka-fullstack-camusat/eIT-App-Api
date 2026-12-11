@@ -102,6 +102,13 @@ with engine.connect() as conn:
         "ALTER TYPE typemateriel ADD VALUE IF NOT EXISTS 'AP'",
         "ALTER TYPE typemateriel ADD VALUE IF NOT EXISTS 'SERVEUR'",
         "ALTER TYPE typemateriel ADD VALUE IF NOT EXISTS 'PARE_FEU'",
+        # Type Casque + statut Hors Service + pièces jointes (rebut / décharge)
+        "ALTER TYPE typemateriel ADD VALUE IF NOT EXISTS 'CASQUE'",
+        "ALTER TYPE statutmateriel ADD VALUE IF NOT EXISTS 'HORS_SERVICE'",
+        "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS fichier_rebut VARCHAR(255)",
+        "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS fichier_rebut_nom VARCHAR(255)",
+        "ALTER TABLE attributions ADD COLUMN IF NOT EXISTS fichier_decharge VARCHAR(255)",
+        "ALTER TABLE attributions ADD COLUMN IF NOT EXISTS fichier_decharge_nom VARCHAR(255)",
         # Planning journalier
         """CREATE TABLE IF NOT EXISTS taches (
             id SERIAL PRIMARY KEY,
