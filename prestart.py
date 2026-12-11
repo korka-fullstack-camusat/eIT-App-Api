@@ -115,6 +115,7 @@ with engine.connect() as conn:
         "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS fichier_perte_nom VARCHAR(255)",
         "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS commentaire TEXT",
         "ALTER TABLE attributions ADD COLUMN IF NOT EXISTS employee_business_line VARCHAR(100)",
+        "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS business_line VARCHAR(100)",
         # Planning journalier
         """CREATE TABLE IF NOT EXISTS taches (
             id SERIAL PRIMARY KEY,

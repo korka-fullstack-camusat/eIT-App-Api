@@ -9,7 +9,7 @@ from ..models.materiel import Materiel, StatutMateriel, TypeMateriel, EtatMateri
 from ..models.attribution import Attribution, StatutAttribution
 from ..schemas.materiel import MaterielCreate, MaterielUpdate, MaterielOut, AttributionActiveInfo
 from ..models.user import User
-from ..services.auth_service import require_editor, get_current_user
+from ..services.auth_service import require_editor, require_admin, get_current_user
 from ..services.file_storage import save_upload, delete_upload, file_response
 
 router = APIRouter(prefix="/api/materiels", tags=["Matériels"])
@@ -124,6 +124,26 @@ def next_reference(type_materiel: TypeMateriel = Query(...), db: Session = Depen
             if len(parts) == 2 and parts[1].isdigit():
                 max_n = max(max_n, int(parts[1]))
     return {"reference": f"{prefix}-{yy:02d}-{max_n + 1:04d}"}
+
+
+@router.post("/import-remplacement")
+def import_remplacement(
+    file: UploadFile = File(...),
+    dry_run: bool = Query(True, description="true : analyse sans rien modifier"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """
+    Remplace le parc par le contenu du fichier (rapprochement par Référence).
+    Avec dry_run=true (défaut), retourne le rapport sans rien enregistrer.
+    """
+    from ..services.import_remplacement import parse_fichier, appliquer
+    lignes, erreurs, avertissements = parse_fichier(file.file.read())
+    if erreurs:
+        return {"ok": False, "erreurs": erreurs, "avertissements": avertissements,
+                "total_fichier": len(lignes) + len(erreurs), "dry_run": True}
+    rapport = appliquer(db, lignes, dry_run=dry_run)
+    return {"ok": True, "erreurs": [], "avertissements": avertissements, **rapport}
 
 
 @router.get("/export-excel")
@@ -786,7 +806,8 @@ def export_materiels_excel(
 
     # ── Business Line des matériels assignés ──────────────────────────────────
     # 1. valeur enregistrée sur l'attribution (renseignée à l'assignation)
-    # 2. sinon API eRh par matricule  3. sinon fichier de suivi flotte SIM
+    # 2. sinon valeur du matériel (import du fichier de suivi)
+    # 3. sinon API eRh par matricule  4. sinon fichier de suivi flotte SIM
     from ..services.erh_client import business_lines_par_matricule, _norm_matricule
     from ..models.telephonie import NumeroSIM
 
@@ -802,7 +823,7 @@ def export_materiels_excel(
         manquants = [
             _matricule(m, a) for m in materiels
             for a in [get_active(m)]
-            if _is_assigned(m, a) and not (a and a.employee_business_line) and _matricule(m, a)
+            if _is_assigned(m, a) and not (a and a.employee_business_line) and not m.business_line and _matricule(m, a)
         ]
         if manquants:
             for mat, bl in (
@@ -819,6 +840,8 @@ def export_materiels_excel(
             return ""
         if a and a.employee_business_line:
             return a.employee_business_line
+        if m.business_line:
+            return m.business_line
         return bl_lookup.get(_norm_matricule(_matricule(m, a)), "")
 
     TYPE_LABELS = {

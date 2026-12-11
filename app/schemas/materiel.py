@@ -20,6 +20,7 @@ class MaterielBase(BaseModel):
     date_acquisition: Optional[date] = None
     description:      Optional[str] = None
     commentaire:      Optional[str] = None
+    business_line:    Optional[str] = None
 
 
 class MaterielCreate(MaterielBase):
@@ -43,6 +44,7 @@ class MaterielUpdate(BaseModel):
     date_acquisition: Optional[date] = None
     description:      Optional[str] = None
     commentaire:      Optional[str] = None
+    business_line:    Optional[str] = None
 
 
 class AttributionActiveInfo(BaseModel):

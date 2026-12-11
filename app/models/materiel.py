@@ -68,6 +68,8 @@ class Materiel(Base):
     fichier_perte_nom  = Column(String(255), nullable=True)
     # Commentaire libre (obligatoire côté interface pour un matériel En panne)
     commentaire        = Column(Text, nullable=True)
+    # Business Line du bénéficiaire (reprise du fichier de suivi / import)
+    business_line      = Column(String(100), nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
     updated_at      = Column(DateTime(timezone=True), onupdate=func.now())
 
