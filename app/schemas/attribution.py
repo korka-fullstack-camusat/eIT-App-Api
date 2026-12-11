@@ -13,6 +13,7 @@ class AttributionCreate(BaseModel):
     employee_matricule: Optional[str] = None
     employee_service:   Optional[str] = None
     employee_poste:     Optional[str] = None
+    employee_business_line: Optional[str] = None
     date_attribution:   date
     etat_remise:        Optional[str] = None
     notes:              Optional[str] = None
@@ -34,6 +35,7 @@ class AttributionOut(BaseModel):
     employee_matricule: Optional[str]
     employee_service:   Optional[str]
     employee_poste:     Optional[str]
+    employee_business_line: Optional[str] = None
     date_attribution:   date
     etat_remise:        Optional[str]
     statut:             StatutAttribution

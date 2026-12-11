@@ -19,6 +19,7 @@ class MaterielBase(BaseModel):
     etat:             EtatMateriel = EtatMateriel.BON
     date_acquisition: Optional[date] = None
     description:      Optional[str] = None
+    commentaire:      Optional[str] = None
 
 
 class MaterielCreate(MaterielBase):
@@ -41,6 +42,7 @@ class MaterielUpdate(BaseModel):
     statut:           Optional[StatutMateriel] = None
     date_acquisition: Optional[date] = None
     description:      Optional[str] = None
+    commentaire:      Optional[str] = None
 
 
 class AttributionActiveInfo(BaseModel):
@@ -49,6 +51,7 @@ class AttributionActiveInfo(BaseModel):
     employee_matricule: Optional[str] = None
     employee_service:   Optional[str] = None
     employee_poste:     Optional[str] = None
+    employee_business_line: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -61,6 +64,7 @@ class MaterielOut(MaterielBase):
     adresse_mac:        Optional[str] = None
     attribution_active: Optional[AttributionActiveInfo] = None
     fichier_rebut_nom:  Optional[str] = None
+    fichier_perte_nom:  Optional[str] = None
 
     class Config:
         from_attributes = True

@@ -38,6 +38,7 @@ class StatutMateriel(str, enum.Enum):
     EN_PANNE     = "EN_PANNE"
     REFORME      = "REFORME"
     HORS_SERVICE = "HORS_SERVICE"
+    VOLE         = "VOLE"
 
 
 class Materiel(Base):
@@ -62,6 +63,11 @@ class Materiel(Base):
     # Fichier de mise au rebut (matériel Hors Service) : nom stocké + nom d'origine
     fichier_rebut      = Column(String(255), nullable=True)
     fichier_rebut_nom  = Column(String(255), nullable=True)
+    # Certificat de perte / déclaration de vol (matériel Volé)
+    fichier_perte      = Column(String(255), nullable=True)
+    fichier_perte_nom  = Column(String(255), nullable=True)
+    # Commentaire libre (obligatoire côté interface pour un matériel En panne)
+    commentaire        = Column(Text, nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
     updated_at      = Column(DateTime(timezone=True), onupdate=func.now())
 

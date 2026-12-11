@@ -175,13 +175,22 @@ def delete_materiel(materiel_id: int, db: Session = Depends(get_db), _: User = D
         raise HTTPException(404, "Matériel introuvable")
     if obj.statut == StatutMateriel.ATTRIBUE:
         raise HTTPException(400, "Impossible de supprimer un matériel attribué")
-    fichier = obj.fichier_rebut
+    fichiers = [(obj.fichier_rebut, "rebut"), (obj.fichier_perte, "perte")]
     db.delete(obj)
     db.commit()
-    delete_upload(fichier, "rebut")
+    for fichier, kind in fichiers:
+        delete_upload(fichier, kind)
 
 
-# ── Fichier de mise au rebut (matériel Hors Service) ─────────────────────────
+# ── Pièces jointes du matériel ───────────────────────────────────────────────
+# rebut : fichier de mise au rebut (statut Hors service)
+# perte : certificat de perte / déclaration de vol (statut Volé)
+
+PIECES_JOINTES = {
+    "rebut": (StatutMateriel.HORS_SERVICE, "fichier_rebut", "Le fichier de mise au rebut n'est rattachable qu'à un matériel Hors service"),
+    "perte": (StatutMateriel.VOLE,         "fichier_perte", "Le certificat de perte n'est rattachable qu'à un matériel Volé"),
+}
+
 
 def _materiel_or_404(db: Session, materiel_id: int) -> Materiel:
     obj = db.query(Materiel).filter(Materiel.id == materiel_id).first()
@@ -190,22 +199,51 @@ def _materiel_or_404(db: Session, materiel_id: int) -> Materiel:
     return obj
 
 
-@router.post("/{materiel_id}/fichier-rebut", response_model=MaterielOut)
-def upload_fichier_rebut(
+def _piece(kind: str):
+    if kind not in PIECES_JOINTES:
+        raise HTTPException(404, "Type de pièce jointe inconnu")
+    return PIECES_JOINTES[kind]
+
+
+@router.post("/{materiel_id}/fichier-{kind}", response_model=MaterielOut)
+def upload_piece_jointe(
     materiel_id: int,
+    kind: str,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     _: User = Depends(require_editor),
 ):
+    statut_requis, champ, message = _piece(kind)
     obj = _materiel_or_404(db, materiel_id)
-    if obj.statut != StatutMateriel.HORS_SERVICE:
-        raise HTTPException(400, "Le fichier de mise au rebut n'est rattachable qu'à un matériel Hors Service")
-    stored, original = save_upload(file, "rebut")
-    ancien = obj.fichier_rebut
-    obj.fichier_rebut, obj.fichier_rebut_nom = stored, original
+    if obj.statut != statut_requis:
+        raise HTTPException(400, message)
+    stored, original = save_upload(file, kind)
+    ancien = getattr(obj, champ)
+    setattr(obj, champ, stored)
+    setattr(obj, f"{champ}_nom", original)
     db.commit()
     db.refresh(obj)
-    delete_upload(ancien, "rebut")
+    delete_upload(ancien, kind)
+    return obj
+
+
+@router.get("/{materiel_id}/fichier-{kind}")
+def download_piece_jointe(materiel_id: int, kind: str, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    _, champ, _msg = _piece(kind)
+    obj = _materiel_or_404(db, materiel_id)
+    return file_response(getattr(obj, champ), getattr(obj, f"{champ}_nom"), kind)
+
+
+@router.delete("/{materiel_id}/fichier-{kind}", response_model=MaterielOut)
+def delete_piece_jointe(materiel_id: int, kind: str, db: Session = Depends(get_db), _: User = Depends(require_editor)):
+    _, champ, _msg = _piece(kind)
+    obj = _materiel_or_404(db, materiel_id)
+    ancien = getattr(obj, champ)
+    setattr(obj, champ, None)
+    setattr(obj, f"{champ}_nom", None)
+    db.commit()
+    db.refresh(obj)
+    delete_upload(ancien, kind)
     return obj
 
 
@@ -243,7 +281,7 @@ def _import_update_xlsx(content: bytes, db: Session):
     STATUT_REVERSE = {
         "Disponible": "DISPONIBLE", "Attribué": "ATTRIBUE",
         "Maintenance": "MAINTENANCE", "En panne": "EN_PANNE", "Réformé": "REFORME",
-        "Hors service": "HORS_SERVICE",
+        "Hors service": "HORS_SERVICE", "Volé": "VOLE",
     }
 
     def norm(s) -> str:
@@ -524,6 +562,8 @@ def _import_materiels_xlsx(content: bytes, db: Session):
         "RESTITUE": "DISPONIBLE",
         "HORSSERVICE": "HORS_SERVICE",
         "HS": "HORS_SERVICE",
+        "VOLE": "VOLE",
+        "PERDU": "VOLE",
     }
 
     def norm(s) -> str:
@@ -744,6 +784,43 @@ def export_materiels_excel(
     def get_active(m: Materiel):
         return next((a for a in m.attributions if a.statut == StatutAttribution.ACTIVE), None)
 
+    # ── Business Line des matériels assignés ──────────────────────────────────
+    # 1. valeur enregistrée sur l'attribution (renseignée à l'assignation)
+    # 2. sinon API eRh par matricule  3. sinon fichier de suivi flotte SIM
+    from ..services.erh_client import business_lines_par_matricule, _norm_matricule
+    from ..models.telephonie import NumeroSIM
+
+    def _matricule(m, a):
+        return (a.employee_matricule if a else None) or m.beneficiaire_matricule
+
+    def _is_assigned(m, a):
+        return bool(a or m.beneficiaire_nom or m.beneficiaire_prenom)
+
+    bl_lookup: dict[str, str] = {}
+    want_bl = (not cols) or ("business_line" in cols.split(","))
+    if want_bl:
+        manquants = [
+            _matricule(m, a) for m in materiels
+            for a in [get_active(m)]
+            if _is_assigned(m, a) and not (a and a.employee_business_line) and _matricule(m, a)
+        ]
+        if manquants:
+            for mat, bl in (
+                db.query(NumeroSIM.matricule, NumeroSIM.business_line)
+                .filter(NumeroSIM.matricule.isnot(None), NumeroSIM.business_line.isnot(None))
+                .all()
+            ):
+                if bl:
+                    bl_lookup.setdefault(_norm_matricule(mat), bl)
+            bl_lookup.update(business_lines_par_matricule())  # eRh prioritaire sur la flotte SIM
+
+    def business_line(m, a) -> str:
+        if not _is_assigned(m, a):
+            return ""
+        if a and a.employee_business_line:
+            return a.employee_business_line
+        return bl_lookup.get(_norm_matricule(_matricule(m, a)), "")
+
     TYPE_LABELS = {
         "ORDINATEUR_PORTABLE": "PC Portable", "ORDINATEUR_FIXE": "PC Fixe",
         "ECRAN": "Écran", "SOURIS": "Souris", "CLAVIER": "Clavier",
@@ -755,7 +832,7 @@ def export_materiels_excel(
     STATUT_LABELS = {
         "DISPONIBLE": "Disponible", "ATTRIBUE": "Attribué",
         "MAINTENANCE": "Maintenance", "EN_PANNE": "En panne", "REFORME": "Réformé",
-        "HORS_SERVICE": "Hors service",
+        "HORS_SERVICE": "Hors service", "VOLE": "Volé",
     }
 
     # ── Définition des colonnes ───────────────────────────────────────────────
@@ -775,6 +852,8 @@ def export_materiels_excel(
             f"{a.employee_prenom or ''} {a.employee_nom}".strip() if a
             else f"{m.beneficiaire_prenom or ''} {m.beneficiaire_nom or ''}".strip()
         )),
+        ("business_line", "Business Line",  lambda m, a: business_line(m, a)),
+        ("commentaire", "Commentaire",      lambda m, a: m.commentaire or ""),
     ]
 
     selected_keys = set(cols.split(",")) if cols else {c[0] for c in ALL_COLS}
@@ -894,10 +973,11 @@ def stats_summary(db: Session = Depends(get_db)):
     en_panne    = db.query(Materiel).filter(Materiel.statut == StatutMateriel.EN_PANNE).count()
     reforme     = db.query(Materiel).filter(Materiel.statut == StatutMateriel.REFORME).count()
     hors_service = db.query(Materiel).filter(Materiel.statut == StatutMateriel.HORS_SERVICE).count()
+    vole        = db.query(Materiel).filter(Materiel.statut == StatutMateriel.VOLE).count()
     return {
         "total": total, "disponible": disponible, "attribue": attribue,
         "maintenance": maintenance, "en_panne": en_panne, "reforme": reforme,
-        "hors_service": hors_service,
+        "hors_service": hors_service, "vole": vole,
     }
 
 

@@ -30,6 +30,7 @@ class Attribution(Base):
     employee_matricule = Column(String(50), nullable=True)
     employee_service   = Column(String(200), nullable=True)
     employee_poste     = Column(String(200), nullable=True)
+    employee_business_line = Column(String(100), nullable=True)
 
     date_attribution  = Column(Date, nullable=False)
     etat_remise       = Column(String(50), nullable=True)

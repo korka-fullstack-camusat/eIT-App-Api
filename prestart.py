@@ -109,6 +109,12 @@ with engine.connect() as conn:
         "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS fichier_rebut_nom VARCHAR(255)",
         "ALTER TABLE attributions ADD COLUMN IF NOT EXISTS fichier_decharge VARCHAR(255)",
         "ALTER TABLE attributions ADD COLUMN IF NOT EXISTS fichier_decharge_nom VARCHAR(255)",
+        # Statut Volé + certificat de perte, commentaire matériel, Business Line attribution
+        "ALTER TYPE statutmateriel ADD VALUE IF NOT EXISTS 'VOLE'",
+        "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS fichier_perte VARCHAR(255)",
+        "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS fichier_perte_nom VARCHAR(255)",
+        "ALTER TABLE materiels ADD COLUMN IF NOT EXISTS commentaire TEXT",
+        "ALTER TABLE attributions ADD COLUMN IF NOT EXISTS employee_business_line VARCHAR(100)",
         # Planning journalier
         """CREATE TABLE IF NOT EXISTS taches (
             id SERIAL PRIMARY KEY,

@@ -205,6 +205,7 @@ def create_attribution(data: AttributionCreate, db: Session = Depends(get_db), _
             StatutMateriel.MAINTENANCE: "Ce matériel est en maintenance",
             StatutMateriel.REFORME:     "Ce matériel est réformé",
             StatutMateriel.HORS_SERVICE: "Ce matériel est hors service",
+            StatutMateriel.VOLE:        "Ce matériel est déclaré volé",
         }
         raise HTTPException(400, msgs.get(materiel.statut, "Ce matériel n'est pas disponible"))
 
@@ -226,6 +227,7 @@ class BulkAssignPayload(BaseModel):
     employee_matricule: Optional[str] = None
     employee_service:   Optional[str] = None
     employee_poste:     Optional[str] = None
+    employee_business_line: Optional[str] = None
     date_attribution:   date
     etat_remise:        Optional[str] = None
     notes:              Optional[str] = None
@@ -255,6 +257,7 @@ def create_bulk_attribution(
             employee_matricule = data.employee_matricule,
             employee_service   = data.employee_service,
             employee_poste     = data.employee_poste,
+            employee_business_line = data.employee_business_line,
             date_attribution   = data.date_attribution,
             etat_remise        = data.etat_remise,
             notes              = data.notes,
@@ -659,6 +662,7 @@ def transferer(attribution_id: int, data: dict, db: Session = Depends(get_db), _
         employee_matricule = data.get("employee_matricule"),
         employee_service   = data.get("employee_service"),
         employee_poste     = data.get("employee_poste"),
+        employee_business_line = data.get("employee_business_line"),
         date_attribution   = dt_date.fromisoformat(data["date_attribution"]),
         etat_remise        = data.get("etat_remise"),
         notes              = data.get("notes"),

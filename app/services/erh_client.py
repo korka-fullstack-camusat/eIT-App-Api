@@ -68,3 +68,39 @@ class ErhClient:
 
 
 erh_client = ErhClient()
+
+
+def _norm_matricule(m) -> str:
+    return str(m or "").strip().lstrip("0").upper()
+
+
+def business_lines_par_matricule(max_pages: int = 40) -> dict[str, str]:
+    """
+    Récupère (synchrone) la Business Line de tous les employés eRh, indexée par
+    matricule normalisé. En cas d'indisponibilité de l'API, retourne ce qui a
+    pu être lu (éventuellement un dict vide) sans lever d'exception.
+    """
+    result: dict[str, str] = {}
+    url = erh_client._base
+    params: dict | None = {"api_key": settings.erh_api_key, "page_size": 500}
+    try:
+        with httpx.Client(timeout=20) as client:
+            for _ in range(max_pages):
+                res = client.get(url, params=params)
+                res.raise_for_status()
+                data = res.json()
+                employees = data.get("results", []) if isinstance(data, dict) else data
+                for e in employees:
+                    bl = e.get("business_line")
+                    mat = _norm_matricule(e.get("matricule"))
+                    if mat and bl:
+                        result[mat] = str(bl)
+                nxt = data.get("next") if isinstance(data, dict) else None
+                if not nxt:
+                    break
+                url, params = nxt, None  # l'URL "next" contient déjà les paramètres
+                if "api_key=" not in url:
+                    params = {"api_key": settings.erh_api_key}
+    except Exception as e:  # API eRh indisponible : on exporte sans
+        print(f"[WARN] Business Line eRh indisponible : {e}")
+    return result

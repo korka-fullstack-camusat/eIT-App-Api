@@ -125,7 +125,7 @@ def export_global(
     STATUT_MAT = {
         "DISPONIBLE": "Disponible", "ATTRIBUE": "Attribué",
         "MAINTENANCE": "Maintenance", "EN_PANNE": "En panne", "REFORME": "Réformé",
-        "HORS_SERVICE": "Hors service",
+        "HORS_SERVICE": "Hors service", "VOLE": "Volé",
     }
     ws_mat = wb.create_sheet("Matériels")
     mat_cols = ["ID", "Type", "Marque", "Modèle", "N° Série", "Adresse MAC",
